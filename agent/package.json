@@ -1,0 +1,17 @@
+{
+  "name": "d4xton-bypass-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Frida agent that hides root indicators inside the selected game process.",
+  "type": "module",
+  "scripts": {
+    "build": "frida-compile src/index.js -o ../app/src/main/assets/agent.js",
+    "check": "node test/policy-check.mjs"
+  },
+  "dependencies": {
+    "frida-java-bridge": "7.1.0"
+  },
+  "devDependencies": {
+    "frida-compile": "19.1.0"
+  }
+}

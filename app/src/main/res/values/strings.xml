@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">D4xton\'s Bypass</string>
+    <string name="header_subtitle">QUEST 2 • 3 • 3S  //  ROOT HIDING CONSOLE</string>
+
+    <string name="status_not_connected">Not connected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_connected">Connected</string>
+
+    <string name="content_desc_logo">D4xton\'s Bypass logo</string>
+    <string name="content_desc_status">Connection status</string>
+    <string name="content_desc_help">Open setup and safety guide</string>
+    <string name="content_desc_back">Back</string>
+    <string name="content_desc_refresh_apps">Refresh game list</string>
+
+    <string name="connect_step">STEP 01 — CONNECT</string>
+    <string name="connect_title">Wireless Debugging</string>
+    <string name="connect_body">On Quest: Settings &gt; System &gt; Developer &gt; Wireless debugging. Turn it on, then tap \"Pair device with pairing code\".</string>
+    <string name="label_host">HOST</string>
+    <string name="hint_host">127.0.0.1</string>
+    <string name="label_pair_port">PAIR PORT</string>
+    <string name="hint_pair_port">Port</string>
+    <string name="label_code">6-DIGIT CODE</string>
+    <string name="hint_code">Code</string>
+    <string name="label_connect_port">CONNECT PORT</string>
+    <string name="hint_connect_port">Port</string>
+    <string name="port_hint">Ports auto-fill when Quest shows them. 127.0.0.1 works on the headset itself.</string>
+    <string name="btn_pair_connect">Pair &amp; Connect</string>
+    <string name="btn_connect">Connect</string>
+    <string name="btn_connected">Connected</string>
+    <string name="btn_working">Working…</string>
+    <string name="btn_disconnect">Disconnect</string>
+    <string name="btn_open_settings">OPEN DEVELOPER SETTINGS</string>
+    <string name="connected_banner_format">Root access confirmed  •  %1$s</string>
+    <string name="connected_banner">Root access confirmed</string>
+
+    <string name="choose_step">STEP 02 — CHOOSE A GAME</string>
+    <string name="choose_title">Select a game</string>
+    <string name="choose_subtitle">GTag and fan games are listed first. The chosen game starts fresh with root hiding already active.</string>
+    <string name="app_count_format">%1$d apps</string>
+    <string name="empty_games_title">No user games found</string>
+    <string name="empty_games_body">Install Gorilla Tag or a fan game, then tap refresh.</string>
+    <string name="gtag_badge">GTAG / FAN GAME</string>
+    <string name="protected_short">Protected</string>
+    <string name="protected_pid">Protected • PID %1$d</string>
+    <string name="selected_app_cd">Selected.</string>
+    <string name="select_app_cd">Select %1$s.</string>
+    <string name="select_app_plain_cd">Tap to select.</string>
+
+    <string name="btn_run">RUN ANTI-ROOT BYPASS</string>
+    <string name="btn_run_running">RUNNING BYPASS…</string>
+    <string name="run_hint_disconnected">Connect to unlock the bypass.</string>
+    <string name="run_hint_ready">Select a game, then tap Run Anti-Root Bypass.</string>
+    <string name="run_hint_selected_format">%1$s selected. Tap Run Anti-Root Bypass.</string>
+    <string name="run_hint_working">Working… keep the headset awake.</string>
+    <string name="run_hint_active_format">Bypass active in %1$s. Play now.</string>
+    <string name="run_hint_failed">Bypass failed. Check the message and try again.</string>
+
+    <string name="log_title">SESSION LOG</string>
+    <string name="log_empty">Ready. No actions yet.</string>
+    <string name="snack_connected">Connected. Run Anti-Root Bypass is unlocked.</string>
+    <string name="snack_disconnected">Disconnected.</string>
+    <string name="snack_paired_enter_port">Paired. Enter the Connect port, then tap Connect.</string>
+    <string name="snack_select_game">Select a game first.</string>
+    <string name="snack_bypass_ok_format">%1$s launched with root hiding.</string>
+    <string name="snack_pair_fields">Enter the new pairing port and 6-digit code, then tap Pair &amp; Connect.</string>
+
+    <string name="running_dialog_title_format">Close and relaunch %1$s?</string>
+    <string name="running_dialog_body">The game is open. D4xton\'s Bypass will close it and start it again with root hiding active before the game runs its checks.</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_relaunch">Relaunch &amp; Bypass</string>
+    <string name="action_ok">OK</string>
+    <string name="action_close">Close</string>
+    <string name="action_open_guide">Open guide</string>
+
+    <string name="error_invalid_host">Enter a valid host, such as 127.0.0.1.</string>
+    <string name="error_invalid_pair_port">Pair port must be between 1 and 65535.</string>
+    <string name="error_invalid_connect_port">Connect port must be between 1 and 65535.</string>
+    <string name="error_invalid_code">The pairing code must be 6 digits.</string>
+    <string name="error_need_pair_or_connect">Enter the pairing port and 6-digit code, or enter a connect port.</string>
+    <string name="error_need_both_pair_fields">Enter both the pairing port and the 6-digit code.</string>
+    <string name="error_need_connect_port">Enter the Connect port from the main Wireless debugging screen.</string>
+    <string name="error_no_game_title">No game selected</string>
+    <string name="error_no_game_body">Install or select a game in the list first.</string>
+    <string name="error_pairing_fields_title">Pairing details needed</string>
+    <string name="error_connection_fields_title">Check the connection fields</string>
+    <string name="error_saved_port_title">Could not reconnect</string>
+    <string name="error_saved_port_body">The saved connect port did not answer. Turn on Wireless debugging, update the Connect port, and tap Connect. If the headset asks for pairing, enter the new pair port and code.</string>
+
+    <string name="log_pairing_started">Pairing with headset…</string>
+    <string name="log_connecting_started">Connecting to headset…</string>
+    <string name="log_connected_mode">Connected. Root confirmed (%1$s).</string>
+    <string name="log_disconnected">Disconnected from ADB.</string>
+    <string name="log_reconnect_failed">Saved port did not answer. Update the connect port or pair again.</string>
+    <string name="log_selected_format">%1$s selected.</string>
+    <string name="log_start_bypass_format">Starting bypass for %1$s…</string>
+    <string name="log_bypass_ok_format">Success: %1$s is running with root hiding (PID %2$d).</string>
+    <string name="log_bypass_failed">Failed: %1$s</string>
+    <string name="log_dev_settings_missing">Could not open Developer settings. Open Settings manually.</string>
+    <string name="log_checking_saved_port">Trying the saved connect port…</string>
+    <string name="log_game_running_format">%1$s is already open. Asking to relaunch…</string>
+    <string name="log_ports_auto">Ports auto-fill when Quest advertises them.</string>
+    <string name="log_pair_fields_hint">Enter pairing port + code to pair again, or just Connect port to reconnect.</string>
+
+    <string name="help_header_title">Setup &amp; safety</string>
+    <string name="help_header_subtitle">D4xton\'s Bypass guide</string>
+    <string name="help_intro_eyebrow">D4XTON\'S BYPASS  •  SETUP &amp; SAFETY</string>
+    <string name="help_intro_title">Hide root inside one game</string>
+    <string name="help_intro_body">D4xton\'s Bypass is a Wireless Debugging + Frida root-hiding launcher for Meta Quest 2, 3 and 3S. It pairs with your headset, starts a bundled Frida server as root only for the injection, then stops that server. It does not write to any system partition.</string>
+
+    <string name="help_need_title">What you need</string>
+    <string name="help_need_body">You need root already on the headset. This app uses that root only to run its bundled Frida server. It never asks for root inside its own app process.</string>
+    <string name="help_need_1">A rooted Meta Quest 2, 3 or 3S (arm64). The headset must stay rooted after reboot, or run your root tool again.</string>
+    <string name="help_need_2">Wireless debugging turned on, plus a fresh pairing code when the headset asks for one.</string>
+    <string name="help_need_3">Gorilla Tag, a GTag fan game such as Gilla, or another user game installed on the headset.</string>
+
+    <string name="help_server_title">Pair with Wireless Debugging</string>
+    <string name="help_server_step_1">On the headset open Settings &gt; System &gt; Developer &gt; Wireless debugging and turn it on. If Developer settings are hidden, enable Developer Mode in the Meta Horizon phone app.</string>
+    <string name="help_server_commands">Settings &gt; System &gt; Developer &gt; Wireless debugging\n→ Pair device with pairing code\nWrite down the 6-digit code and pairing port.\nAlso note the IP address and connect port on the main screen.</string>
+    <string name="help_server_step_2">Keep Wireless debugging on. Return to D4xton\'s Bypass. The pair port and connect port fill in by themselves when Quest advertises them. You can also type them. 127.0.0.1 works on the headset; use the Wi-Fi IP only if loopback fails.</string>
+    <string name="help_server_start">Pair &amp; Connect  →  approve the root request on the headset</string>
+    <string name="help_server_step_3">When the status pill says \"Connected\", ADB and root are both confirmed. The Run Anti-Root Bypass button unlocks.</string>
+    <string name="help_server_note">Pairing codes expire fast and the pairing dialog may close when you switch apps. If that happens, reopen \"Pair device with pairing code\" and enter the new values quickly. Ports change when Wireless debugging restarts. The app stores only its own ADB key in private app storage.</string>
+
+    <string name="help_use_title">Run the bypass</string>
+    <string name="help_use_step_1">Select Gorilla Tag, a GTag fan game, or any user game in the list. GTag-like games are sorted to the top.</string>
+    <string name="help_use_step_2">Tap Run Anti-Root Bypass. The app unpacks its bundled Frida server %1$s and copies it to /data/local/tmp/d4xton.</string>
+    <string name="help_use_step_3">It starts that server on a random loopback port as root, checks that Frida answers, then spawns the selected game with the hiding agent loaded before the game runs.</string>
+    <string name="help_use_step_4">The agent is made persistent inside the game process. The app stops its Frida server, frees the port and disconnects. Play the game.</string>
+    <string name="help_use_step_5">Hiding lasts until the game process closes. If the game is already open, the app asks to close and relaunch it so startup checks are covered.</string>
+    <string name="help_use_note">After every reboot you must enable Wireless debugging again and reconnect. The bypass never modifies boot images, vbmeta or any read-only partition.</string>
+
+    <string name="help_hides_title">What the agent hides</string>
+    <string name="help_hides_body">The agent runs only inside the selected game process. It makes root-related calls return \"not rooted\" answers.</string>
+    <string name="help_hides_1">Root binaries and manager paths: su, Magisk, KernelSU, SukiSU, APatch, raspSU, Zygisk, Riru, LSPosed, Xposed and D4xton\'s own files.</string>
+    <string name="help_hides_2">Root-related system properties and boot state, plus root manager packages in PackageManager queries used by RootBeer-style checks.</string>
+    <string name="help_hides_3">Readable mount tables that reveal overlay, tmpfs or root-manager mounts, and /proc maps or thread names that reveal Frida.</string>
+    <string name="help_hides_4">Java File, Runtime.exec and ProcessBuilder probes, RootBeer\'s Java and native checks, and ADB/developer settings values.</string>
+    <string name="help_hides_5">Shell probes for su, Magisk, BusyBox, getprop, mount, pm list packages and getenforce. Only the game process is affected.</string>
+
+    <string name="help_safety_title">Safety: no system writes</string>
+    <string name="help_safety_body">The app is built so it cannot alter important headset partitions. Everything it changes lives in normal user storage or game memory.</string>
+    <string name="help_safety_1">Only one Android permission: INTERNET. It is used only for loopback Wireless Debugging and Frida on 127.0.0.1.</string>
+    <string name="help_safety_2">Writes only to this app\'s private storage and /data/local/tmp/d4xton. That folder is on userdata and is safe to delete: adb shell rm -rf /data/local/tmp/d4xton.</string>
+    <string name="help_safety_3">Never remounts, never edits /system, /vendor, /product, boot, vbmeta or other partitions, never runs setprop, and never changes SELinux mode.</string>
+    <string name="help_safety_4">No background service, boot receiver, accessibility service or device admin. Root shell commands are fixed in the app and only start or stop its own Frida server after you tap Run.</string>
+
+    <string name="help_trouble_title">Troubleshooting</string>
+    <string name="help_trouble_1_title">Pairing failed</string>
+    <string name="help_trouble_1_body">The code or pairing port was wrong, or the pairing dialog closed. Reopen \"Pair device with pairing code\", keep Wireless debugging on, use the new code quickly, and keep Host at 127.0.0.1.</string>
+    <string name="help_trouble_2_title">Paired, but Connect failed</string>
+    <string name="help_trouble_2_body">Pair port and connect port are different. Enter the Connect port shown on the main Wireless debugging screen (not the pairing popup), then tap Connect. Toggle Wireless debugging off and on if the port changed.</string>
+    <string name="help_trouble_3_title">Root access needed</string>
+    <string name="help_trouble_3_body">ADB connected but su was denied or timed out. Approve the root prompt on the headset and check that your root manager grants root to shell. Then tap Connect again. Re-run your root tool if root does not survive reboot.</string>
+    <string name="help_trouble_4_title">Reconnect after restarting the app</string>
+    <string name="help_trouble_4_body">The app keeps its ADB key and last connect port. If it cannot reconnect, turn on Wireless debugging, enter the new Connect port and tap Connect. Enter a new pair port and code only when the app says Pairing needed.</string>
+    <string name="help_trouble_5_title">The game still detects root or closes</string>
+    <string name="help_trouble_5_body">Close the game fully, make sure no old frida-server or mod menu is running, then run the bypass again so the agent loads before startup checks. Some games check in ways user-space hiding cannot stop; see Limits below.</string>
+
+    <string name="help_limits_title">Limits</string>
+    <string name="help_limits_body">Hides root indicators in user space inside one chosen game process. It cannot defeat hardware-backed attestation, Play Integrity, kernel-level anti-cheat, raw direct system calls, or every Frida memory scan. The hidden server is stopped after injection, its port is random, and Frida names in /proc are masked, but no in-process method is undetectable. It does not modify game code, game data or gameplay. Use it only where you have permission and follow game and headset rules.</string>
+
+    <string name="help_license_title">Licenses</string>
+    <string name="help_license_body">D4xton\'s Bypass bundles Frida Core and frida-server 17.32.1 under the wxWindows Library Licence 3.1, frida-java-bridge under LGPL-2.0 with the wxWindows exception, libadb-android (Apache-2.0), spake2-java (LGPL-3.0), Conscrypt (Apache-2.0), Bouncy Castle and XZ for Java. Full notices are below.</string>
+    <string name="help_license_button">View license texts</string>
+    <string name="help_license_dialog_title">Third-party licenses</string>
+    <string name="help_license_missing">License files are missing from this build.</string>
+    <string name="help_footer">D4xton\'s Bypass %1$s  •  Frida %2$s\nFor Meta Quest 2, 3 and 3S</string>
+</resources>
