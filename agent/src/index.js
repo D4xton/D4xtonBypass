@@ -719,6 +719,7 @@ function installModuleObserver() {
 const SUSPECT_PACKAGES = new Set([
   // D4xton's Bypass hides itself from package scans in the target process.
   'com.d4xton.bypass',
+  'com.d4xton.bypass.debug',
   'com.c3ck.bypass',
   // Frida packages that a root check may look for.
   're.frida.server',

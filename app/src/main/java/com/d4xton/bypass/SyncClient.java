@@ -2,65 +2,60 @@ package com.d4xton.bypass;
 
 import androidx.annotation.NonNull;
 
-import java.io.BufferedOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import io.github.muntashirakon.adb.AbsAdbConnectionManager;
 import io.github.muntashirakon.adb.AdbStream;
 
 /**
- * Minimal ADB sync SEND v1 client for copying the bundled Frida server over the already paired
- * ADB connection. The mode is passed as "path,mode" (legacy SEND v1 format).
+ * Copies the bundled Frida server over the already paired ADB connection using the plain shell
+ * service as a binary pipe. The command reads exactly the expected number of bytes and then
+ * prints a marker, so closing the stream cannot truncate the file.
  */
 final class SyncClient {
-    private static final int DATA_MAX = 64 * 1024;
+    private static final int CHUNK = 32 * 1024;
+    private static final String DONE_MARKER = "__D4X_PUSH_DONE__";
+    private static final long FINISH_TIMEOUT_MS = 20_000;
 
     private SyncClient() {
     }
 
     static void pushFile(@NonNull AbsAdbConnectionManager adb, @NonNull String remotePath,
-                         int mode, @NonNull File file) throws Exception {
+                         @NonNull File file) throws Exception {
         if (!remotePath.startsWith(AdbManager.WORK_DIR + "/")) {
             throw new IllegalArgumentException("Refusing to push outside the app work directory");
         }
-        AdbStream stream = adb.openStream("sync:");
+        long length = file.length();
+        if (length <= 0) throw new IOException("The Frida server file is empty.");
+        String command = "head -c " + length + " > " + remotePath + "; echo " + DONE_MARKER;
+        AdbStream stream = adb.openStream("shell:" + command);
         try {
-            DataOutputStream out = new DataOutputStream(new BufferedOutputStream(stream.openOutputStream(), DATA_MAX));
-            DataInputStream in = new DataInputStream(stream.openInputStream());
-
-            byte[] spec = (remotePath + "," + Integer.toString(mode)).getBytes(StandardCharsets.UTF_8);
-            out.write("SEND".getBytes(StandardCharsets.US_ASCII));
-            out.writeInt(spec.length);
-            out.write(spec);
-            out.flush();
-            readStatus(in);
-
-            byte[] buffer = new byte[DATA_MAX];
+            long sent = 0;
             try (InputStream fis = new FileInputStream(file)) {
+                byte[] buffer = new byte[CHUNK];
                 int n;
                 while ((n = fis.read(buffer)) > 0) {
-                    out.write("DATA".getBytes(StandardCharsets.US_ASCII));
-                    out.writeInt(n);
-                    out.write(buffer, 0, n);
-                    out.flush();
-                    readStatus(in);
+                    stream.write(buffer, 0, n);
+                    sent += n;
                 }
             }
-
-            out.write("DONE".getBytes(StandardCharsets.US_ASCII));
-            out.writeInt((int) (file.lastModified() / 1000L));
-            out.flush();
-            readStatus(in);
-
-            out.write("QUIT".getBytes(StandardCharsets.US_ASCII));
-            out.writeInt(0);
-            out.flush();
+            if (sent != length) {
+                throw new IOException("Could not read the whole Frida server file.");
+            }
+            String output = readResult(stream, FINISH_TIMEOUT_MS);
+            if (!output.contains(DONE_MARKER)) {
+                String detail = output.trim();
+                throw new IOException("The Frida server copy did not finish on the headset."
+                        + (detail.isEmpty() ? "" : " Details: " + detail));
+            }
         } finally {
             try {
                 stream.close();
@@ -69,24 +64,31 @@ final class SyncClient {
         }
     }
 
-    private static void readStatus(DataInputStream in) throws IOException {
-        byte[] idBytes = new byte[4];
-        in.readFully(idBytes);
-        String id = new String(idBytes, StandardCharsets.US_ASCII);
-        int length = in.readInt();
-        if ("OKAY".equals(id)) {
-            if (length != 0) in.skipBytes(length);
-            return;
-        }
-        if ("FAIL".equals(id)) {
-            String message = "ADB rejected the file";
-            if (length > 0 && length < 8192) {
-                byte[] msg = new byte[length];
-                in.readFully(msg);
-                message = new String(msg, StandardCharsets.UTF_8);
+    private static String readResult(AdbStream stream, long timeoutMs) throws Exception {
+        final InputStream in = stream.openInputStream();
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        final CountDownLatch done = new CountDownLatch(1);
+        Thread reader = new Thread(() -> {
+            byte[] buf = new byte[4096];
+            try {
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    synchronized (out) {
+                        if (out.size() < 65536) out.write(buf, 0, Math.min(n, 65536 - out.size()));
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                done.countDown();
             }
-            throw new IOException("ADB file transfer failed: " + message);
+        }, "d4xton-push-read");
+        reader.setDaemon(true);
+        reader.start();
+        if (!done.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+            throw new SocketTimeoutException("The Frida server copy timed out on the headset.");
         }
-        throw new IOException("Unexpected ADB sync reply: " + id);
+        synchronized (out) {
+            return out.toString(StandardCharsets.UTF_8.name());
+        }
     }
 }

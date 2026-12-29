@@ -64,7 +64,7 @@ final class FridaServerManager {
         String remoteSha = adb.remoteSha256(AdbManager.REMOTE_FRIDA);
         if (!EXPECTED_SHA256.equalsIgnoreCase(remoteSha)) {
             logLine(log, "Copying Frida server to /data/local/tmp/d4xton…");
-            SyncClient.pushFile(adb, AdbManager.REMOTE_FRIDA_TMP, 493, local);
+            SyncClient.pushFile(adb, AdbManager.REMOTE_FRIDA_TMP, local);
             AdbManager.ShellResult mv = adb.runShell(
                     "chmod 755 " + AdbManager.REMOTE_FRIDA_TMP + " && mv -f "
                             + AdbManager.REMOTE_FRIDA_TMP + " " + AdbManager.REMOTE_FRIDA, 10000);
@@ -85,10 +85,11 @@ final class FridaServerManager {
         for (int attempt = 0; attempt < 3; attempt++) {
             int port = pickFreeLoopbackPort();
             logLine(log, "Starting Frida server on loopback port " + port + "…");
-            String startCmd = "nohup " + AdbManager.REMOTE_FRIDA
-                    + " -l 127.0.0.1:" + port
-                    + " >" + AdbManager.REMOTE_FRIDA_LOG + " 2>&1 </dev/null & echo $! > "
-                    + AdbManager.REMOTE_FRIDA_PID;
+            // Start in a new session with no controlling terminal. Otherwise, closing the ADB
+            // shell stream can send SIGHUP to the server and kill it right after launch.
+            String startCmd = "setsid sh -c 'echo $$ > " + AdbManager.REMOTE_FRIDA_PID
+                    + "; exec " + AdbManager.REMOTE_FRIDA + " -l 127.0.0.1:" + port
+                    + " >" + AdbManager.REMOTE_FRIDA_LOG + " 2>&1 </dev/null' </dev/null >/dev/null 2>&1 & sleep 1";
             AdbManager.RootResult rr = adb.runRoot(startCmd, 12000);
             if (!rr.ok) {
                 String detail = rr.output.trim();

@@ -10,6 +10,7 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.Log;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -56,7 +57,7 @@ public class MainActivity extends AppCompatActivity implements AppListAdapter.On
     private MaterialButton btnDisconnect;
     private MaterialButton btnSettings;
     private MaterialButton btnRun;
-    private MaterialButton btnRefreshApps;
+    private ImageButton btnRefreshApps;
     private TextView connectedBanner;
     private TextView runHint;
     private TextView logText;
@@ -81,6 +82,8 @@ public class MainActivity extends AppCompatActivity implements AppListAdapter.On
     private String lastAutoPair = "";
     private String lastAutoConnect = "";
     private boolean settingText;
+    private String initError;
+    private String debugAutoRunPackage;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -93,6 +96,8 @@ public class MainActivity extends AppCompatActivity implements AppListAdapter.On
             engine = new BypassEngine(this);
         } catch (Exception e) {
             engine = null;
+            initError = e.getClass().getSimpleName() + ": " + e.getMessage();
+            Log.e("D4xtonBypass", "Engine initialization failed", e);
         }
 
         statusPill = findViewById(R.id.statusPill);
@@ -178,9 +183,44 @@ public class MainActivity extends AppCompatActivity implements AppListAdapter.On
         });
 
         loadApps();
+        boolean debugAutoPair = false;
+        if (BuildConfig.DEBUG) {
+            Intent launch = getIntent();
+            if (launch != null) {
+                int testPairPort = launch.getIntExtra("d4xton_pair_port", 0);
+                String testCode = launch.getStringExtra("d4xton_pair_code");
+                int testConnectPort = launch.getIntExtra("d4xton_connect_port", 0);
+                debugAutoPair = launch.getBooleanExtra("d4xton_auto_pair", false);
+                if (testPairPort > 0) {
+                    settingText = true;
+                    pairPortInput.setText(String.valueOf(testPairPort));
+                    settingText = false;
+                    lastAutoPair = "";
+                }
+                if (testCode != null) {
+                    settingText = true;
+                    pairCodeInput.setText(testCode);
+                    settingText = false;
+                }
+                if (testConnectPort > 0) {
+                    settingText = true;
+                    connectPortInput.setText(String.valueOf(testConnectPort));
+                    connectPortInput.setSelection(connectPortInput.getText().length());
+                    settingText = false;
+                    lastAutoConnect = String.valueOf(testConnectPort);
+                }
+                String testRunPkg = launch.getStringExtra("d4xton_run_pkg");
+                if (testRunPkg != null && !testRunPkg.isEmpty()) {
+                    debugAutoRunPackage = testRunPkg;
+                    selectedPackage = testRunPkg;
+                    adapter.setSelectedPackage(testRunPkg);
+                    prefs.edit().putString(PREF_SELECTED, testRunPkg).apply();
+                }
+            }
+        }
         if (engine == null) {
             setRunHint(getString(R.string.run_hint_disconnected));
-            addLog("Initialization failed. Reinstall D4xton's Bypass.");
+            addLog("Initialization failed: " + (initError == null ? "unknown error" : initError));
             updateUi();
         } else if (savedInstanceState == null && pairedOnce && !savedPort.isEmpty()
                 && AdbManager.isValidPort(parsePort(savedPort))) {
@@ -188,6 +228,9 @@ public class MainActivity extends AppCompatActivity implements AppListAdapter.On
         } else {
             setRunHint(getString(R.string.run_hint_disconnected));
             updateUi();
+        }
+        if (debugAutoPair) {
+            main.postDelayed(this::onConnectClicked, 800);
         }
     }
 
@@ -374,6 +417,17 @@ public class MainActivity extends AppCompatActivity implements AppListAdapter.On
         Snackbar.make(findViewById(R.id.root), R.string.snack_connected, Snackbar.LENGTH_LONG).show();
         updateUi();
         refreshProtectedStates();
+        if (BuildConfig.DEBUG && debugAutoRunPackage != null) {
+            final String pkg = debugAutoRunPackage;
+            debugAutoRunPackage = null;
+            main.postDelayed(() -> {
+                if (!connected || running || checkingGame || connecting) return;
+                selectedPackage = pkg;
+                adapter.setSelectedPackage(pkg);
+                updateUi();
+                onRunClicked();
+            }, 1500);
+        }
     }
 
     private void onDisconnectClicked() {

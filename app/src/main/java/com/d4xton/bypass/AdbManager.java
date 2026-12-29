@@ -9,7 +9,6 @@ import androidx.annotation.NonNull;
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder;
-import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.operator.ContentSigner;
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 
@@ -27,7 +26,6 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PrivateKey;
 import java.security.SecureRandom;
-import java.security.Security;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
@@ -144,9 +142,9 @@ final class AdbManager extends AbsAdbConnectionManager {
             }
         }
 
-        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
-            Security.addProvider(new BouncyCastleProvider());
-        }
+        // Use Android's default JCA providers for RSA and X.509 signatures. Android ships a
+        // built-in provider named "BC" that conflicts with BouncyCastle's provider name, so the
+        // certificate builder below must not request BouncyCastle's provider explicitly.
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048, new SecureRandom());
         KeyPair pair = generator.generateKeyPair();
@@ -159,10 +157,8 @@ final class AdbManager extends AbsAdbConnectionManager {
         JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
                 subject, serial, notBefore, notAfter, subject, pair.getPublic());
         ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA")
-                .setProvider(BouncyCastleProvider.PROVIDER_NAME)
                 .build(pair.getPrivate());
         X509Certificate cert = new JcaX509CertificateConverter()
-                .setProvider(BouncyCastleProvider.PROVIDER_NAME)
                 .getCertificate(builder.build(signer));
 
         privateKey = pair.getPrivate();
