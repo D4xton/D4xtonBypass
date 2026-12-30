@@ -8,6 +8,7 @@ import {
   sanitizeProcText,
   classifyProcPath,
   isSuspiciousText,
+  isSuspiciousThreadName,
   SAFE_PROPS,
   hasSafeProp
 } from '../src/policy.js';
@@ -181,6 +182,13 @@ assert.equal(statNormal.dirty, false);
 assert.equal(isSuspiciousText('/memfd:frida-agent-64.so (deleted)'), true);
 assert.equal(isSuspiciousText('re.frida.server'), true);
 assert.equal(isSuspiciousText('/system/bin/app_process64'), false);
+assert.equal(isSuspiciousThreadName('gum-js-loop'), true);
+assert.equal(isSuspiciousThreadName('gmain'), true);
+assert.equal(isSuspiciousThreadName('gdbus'), true);
+assert.equal(isSuspiciousThreadName('RenderThread'), false);
+const commGmain = sanitizeProcText('gmain\n', 'comm');
+assert.equal(commGmain.dirty, true);
+assert.equal(commGmain.text, 'app_process64\n');
 
 assert.equal(hasSafeProp('ro.debuggable'), true);
 assert.equal(SAFE_PROPS['ro.debuggable'], '0');

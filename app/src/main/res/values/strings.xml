@@ -166,4 +166,72 @@
     <string name="help_license_dialog_title">Third-party licenses</string>
     <string name="help_license_missing">License files are missing from this build.</string>
     <string name="help_footer">D4xton\'s Bypass %1$s  •  Frida %2$s\nFor Meta Quest 2, 3 and 3S</string>
+
+    <!-- Tabbed UI -->
+    <string name="tab_connect">CONNECT</string>
+    <string name="tab_games">GAMES</string>
+    <string name="tab_frida">ROOT &amp; FRIDA</string>
+    <string name="intro_step">INITIALIZING BYPASS CONSOLE</string>
+    <string name="intro_tagline">ROOT HIDING  •  SUPERUSER  •  FRIDA</string>
+    <string name="pair_saved_hint">Your pairing code is saved automatically on this headset.</string>
+    <string name="log_retry_saved_pair">Trying the saved pairing code…</string>
+    <string name="snack_saved_pair_ok">Paired with the saved code.</string>
+
+    <!-- SuperUser gate -->
+    <string name="su_section_title">SUPERUSER ACCESS</string>
+    <string name="su_status_unknown">Not checked</string>
+    <string name="su_status_checking">Checking…</string>
+    <string name="su_status_granted">Granted</string>
+    <string name="su_status_denied">Not granted</string>
+    <string name="su_status_text_granted">SuperUser access is granted to D4xton\'s Bypass.</string>
+    <string name="su_status_text_denied">The app needs SuperUser access before it can protect a game.</string>
+    <string name="su_status_text_not_connected">Connect on the Connect tab first. The app checks SuperUser after the pairing animation.</string>
+    <string name="su_tip">After you connect, D4xton\'s Bypass asks your root manager for SuperUser access. Allow the request on the headset. Works with SukiSU Nova, KernelSU, Magisk and similar managers.</string>
+    <string name="su_not_granted">ERROR: SU not granted! Allow "D4xton\'s Bypass" in SukiSU Nova / Magisk.</string>
+    <string name="su_needed_title">SuperUser needed</string>
+    <string name="su_check_button">RECHECK SU</string>
+    <string name="verify_title">Checking SuperUser</string>
+    <string name="verify_checking">Waiting for your root manager…</string>
+    <string name="verify_success_title">SuperUser granted</string>
+    <string name="verify_success_status">Root hiding is ready. Loading your games…</string>
+    <string name="verify_failed_title">SuperUser not granted</string>
+    <string name="verify_failed_status">Allow "D4xton\'s Bypass" in SukiSU Nova / Magisk.</string>
+    <string name="log_su_checking">Checking SuperUser access for D4xton\'s Bypass…</string>
+    <string name="log_su_granted">SuperUser granted to D4xton\'s Bypass.</string>
+    <string name="log_su_denied">SuperUser not granted: allow D4xton\'s Bypass in your root manager.</string>
+    <string name="connected_banner_su_format">Root confirmed (%1$s)  •  SuperUser granted</string>
+
+    <!-- Frida panel -->
+    <string name="frida_section_title">FRIDA SERVER</string>
+    <string name="frida_status_checking">Checking Frida…</string>
+    <string name="frida_status_installed">Frida 17.32.1 installed</string>
+    <string name="frida_status_missing">Frida not installed</string>
+    <string name="frida_status_offline">Connect to detect Frida</string>
+    <string name="frida_install_missing">Frida not detected! Install it now?</string>
+    <string name="frida_installed_button">Frida installed ✓</string>
+    <string name="frida_installing_button">Installing Frida…</string>
+    <string name="frida_detail_not_connected">Connect on the Connect tab to detect the bundled Frida server.</string>
+    <string name="frida_detail_missing">Tap the button to install the verified Frida 17.32.1 server into /data/local/tmp/d4xton.</string>
+    <string name="frida_detail_installed">Verified in /data/local/tmp/d4xton and ready for the next bypass.</string>
+    <string name="frida_detail_installing">Unpacking, copying and verifying the bundled Frida server…</string>
+    <string name="frida_detail_checking">Looking for verified Frida 17.32.1 in user storage…</string>
+    <string name="frida_tip">Stored only in /data/local/tmp/d4xton. No system partition is changed.</string>
+    <string name="frida_install_ok">Frida installed and verified.</string>
+    <string name="frida_install_failed_title">Frida install failed</string>
+    <string name="frida_need_connect">Connect on the Connect tab first.</string>
+
+    <!-- Safety panel and footer -->
+    <string name="safety_section_title">SAFETY &amp; DEVICE</string>
+    <string name="safety_line_1">• No /system, /vendor, boot or vbmeta writes.</string>
+    <string name="safety_line_2">• Frida lives only in /data/local/tmp/d4xton.</string>
+    <string name="safety_line_3">• Zygote hooks are repaired before and after every run.</string>
+    <string name="safety_line_4">• Only the selected game process is hidden.</string>
+    <string name="frida_note_title">FRIDA CLEANUP</string>
+    <string name="frida_note_body">Frida 17\'s spawn hook is reverted after every run so Gorilla Tag and other games start cleanly. If a previous Frida process was killed, the bundled repair helper restores zygote before the next launch.</string>
+    <string name="version_footer">D4xton\'s Bypass %1$s  •  Frida %2$s</string>
+    <string name="run_hint_need_connect">Connect on the Connect tab first.</string>
+    <string name="run_hint_need_su">SuperUser not granted. Allow D4xton\'s Bypass in your root manager.</string>
+    <string name="games_section_step">GAME PROTECTION</string>
+    <string name="games_section_title">Pick a game</string>
+    <string name="games_section_subtitle">GTag and fan games are listed first. The chosen game starts fresh with root hiding already active.</string>
 </resources>

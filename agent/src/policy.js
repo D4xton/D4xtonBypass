@@ -128,6 +128,7 @@ export const SUSPECT_CMD_RE = new RegExp(CMD_PATTERNS.join('|'), 'i');
 const MOUNT_KEYWORD_RE = /magisk|kernelsu|kitsune|sukisu|raspsu|apatch|shamiko|zygisk|riru|lsposed|edxposed|xposed|frida|linjector|gum-js|d4xton|c3ck|daemonsu|supersu|re\.frida/i;
 const KSU_SEGMENT_RE = /[/ ._-]ksud?([/ ._-]|$)/i;
 const SUSPICIOUS_TEXT_RE = /frida|gum-js|linjector|d4xton|c3ck|re\.frida|frida-agent|frida-gadget/i;
+const SUSPICIOUS_THREAD_RE = /frida|gum-js|gum|gmain|gdbus|pool-frida|linjector|d4xton|c3ck/i;
 const SYSTEM_LIKE_MP_RE = /^\/(system|system_ext|vendor|product|odm|sbin|su|debug_ramdisk)(\/|$)/;
 
 export function normalizePath(p) {
@@ -165,6 +166,11 @@ export function flattenArgv(tokens) {
 export function isSuspiciousText(text) {
   if (typeof text !== 'string' || text.length === 0) return false;
   return SUSPICIOUS_TEXT_RE.test(text);
+}
+
+export function isSuspiciousThreadName(text) {
+  if (typeof text !== 'string' || text.length === 0) return false;
+  return SUSPICIOUS_THREAD_RE.test(text);
 }
 
 export function isSuspiciousMountLine(line, mountinfo) {
@@ -255,7 +261,7 @@ export function sanitizeProcText(text, kind) {
   if (typeof text !== 'string') return { text: '', dirty: false, removed: 0, replaced: 0 };
   if (kind === 'comm') {
     const trimmed = text.replace(/\r?\n+$/, '');
-    if (trimmed.length > 0 && isSuspiciousText(trimmed)) {
+    if (trimmed.length > 0 && isSuspiciousThreadName(trimmed)) {
       return { text: 'app_process64\n', dirty: true, removed: 0, replaced: 1 };
     }
     return { text: text, dirty: false, removed: 0, replaced: 0 };
@@ -278,7 +284,7 @@ export function sanitizeProcText(text, kind) {
         }
         continue;
       }
-      if (/^Name:/.test(line) && isSuspiciousText(line.slice(5))) {
+      if (/^Name:/.test(line) && isSuspiciousThreadName(line.slice(5))) {
         kept.push('Name:\tapp_process64');
         replaced++;
         continue;
@@ -286,7 +292,7 @@ export function sanitizeProcText(text, kind) {
     }
     if (kind === 'stat') {
       const m = /^(\d+\s+\()([^)]*)(\).*)$/.exec(line);
-      if (m && isSuspiciousText(m[2])) {
+      if (m && isSuspiciousThreadName(m[2])) {
         kept.push(m[1] + 'app_process64' + m[3]);
         replaced++;
         continue;

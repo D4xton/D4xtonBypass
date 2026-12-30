@@ -2,11 +2,21 @@
 
 D4xton's Bypass is an anti-root bypass launcher for **Meta Quest 2, 3 and 3S**.
 
-It pairs with your headset using Wireless Debugging, checks that root is available, and then starts the game you choose with root hiding active inside that game only. Gorilla Tag and GTag fan games are listed first. It does not change system files, game files or gameplay.
+It pairs with your headset using Wireless Debugging, asks your root manager for SuperUser access, checks that Frida is installed (and offers to install it), and then starts the game you choose with root hiding active inside that game only. Gorilla Tag and GTag fan games are listed first. It does not change system files, game files or gameplay.
 
 ## Download
 
 Download **`D4xtonsBypass.apk`** from the [Releases page](https://github.com/D4xton/D4xtonBypass/releases/latest).
+
+Current version: **1.1.0**.
+
+## What's new in 1.1.0
+
+- New tabbed UI: **Connect**, **Games** and **Root & Frida**, with a short launch animation and a SuperUser verification animation.
+- The pairing port, pairing code and connect port are saved on the headset after a successful pair, so you do not need to type them again. The app reconnects with the saved values on launch.
+- The app now asks your root manager for SuperUser access for itself. If access is not granted, it shows a short error: `ERROR: SU not granted! Allow "D4xton's Bypass" in SukiSU Nova / Magisk.`
+- **Root & Frida** detects whether the bundled Frida server is installed. If it is missing, the button says **Frida not detected! Install it now?** and installs the verified server into `/data/local/tmp/d4xton`.
+- Frida hiding is fixed for Gorilla Tag and other games: the app repairs Frida's zygote hooks before and after every run, starts the Frida server with `--disable-preload`, stops it cleanly, and hides Frida thread names.
 
 ## Install
 
@@ -18,6 +28,11 @@ Download **`D4xtonsBypass.apk`** from the [Releases page](https://github.com/D4x
 
 You need a rooted headset and Wireless Debugging turned on.
 
-1. In the app, tap **Pair & Connect** and enter the pairing code and ports from Wireless Debugging.
-2. Wait for the status to say **Connected**.
-3. Select a game and tap **Run Anti-Root Bypass**.
+1. On the **Connect** tab, tap **Pair & Connect** and enter the pairing code and ports from Wireless Debugging. This is only needed once; the values are saved.
+2. Wait for **Connected**. The app then checks SuperUser access. Allow the request in SukiSU Nova / Magisk if your root manager asks.
+3. Open the **Root & Frida** tab. If it says **Frida not detected! Install it now?**, tap the button and wait for **Frida installed ✓**.
+4. Open the **Games** tab, select a game and tap **Run Anti-Root Bypass**.
+
+## Safety
+
+The app writes only to its own private storage and `/data/local/tmp/d4xton`. It never writes to system partitions, boot images or vbmeta, and it only hides root inside the chosen game process.

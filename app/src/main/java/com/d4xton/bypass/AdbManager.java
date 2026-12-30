@@ -56,6 +56,8 @@ final class AdbManager extends AbsAdbConnectionManager {
     static final String REMOTE_FRIDA_TMP = WORK_DIR + "/frida-server.new";
     static final String REMOTE_FRIDA_PID = WORK_DIR + "/frida.pid";
     static final String REMOTE_FRIDA_LOG = WORK_DIR + "/frida.log";
+    static final String REMOTE_ZYMFIX = WORK_DIR + "/fixzymbiote";
+    static final String REMOTE_ZYMFIX_TMP = WORK_DIR + "/fixzymbiote.new";
 
     private static final Pattern IPV4 = Pattern.compile("^\\d{1,3}(\\.\\d{1,3}){3}$");
     private static final Pattern HOSTNAME = Pattern.compile("^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$");
@@ -371,25 +373,29 @@ final class AdbManager extends AbsAdbConnectionManager {
         }
 
         String detail = "";
+        // Try "su 0" first with a short timeout: some root managers answer it immediately
+        // while the first su call in a shell session can sit until the timeout.
+        long firstTimeout = Math.min(timeoutMs, 5000);
         try {
-            ShellResult suC = runShell("su -c 'id -u' 2>&1", timeoutMs);
-            detail = suC.output.trim();
-            if (!suC.timedOut && hasZeroId(suC.output)) {
-                rootMode = "su-c";
-                return new RootProbe(true, rootMode, detail);
-            }
-            if (suC.timedOut) detail = "Root request timed out. Approve it on the headset.";
-        } catch (Exception e) {
-            detail = e.getMessage() == null ? "su failed" : e.getMessage();
-        }
-
-        try {
-            ShellResult su0 = runShell("su 0 sh -c 'id -u' 2>&1", timeoutMs);
+            ShellResult su0 = runShell("su 0 sh -c 'id -u' 2>&1", firstTimeout);
             if (!su0.timedOut && hasZeroId(su0.output)) {
                 rootMode = "su0";
                 return new RootProbe(true, rootMode, su0.output.trim());
             }
-            if (!su0.output.trim().isEmpty()) detail = su0.output.trim();
+            detail = su0.output.trim();
+            if (su0.timedOut) detail = "Root request timed out. Approve it on the headset.";
+        } catch (Exception e) {
+            detail = e.getMessage() == null ? "su failed" : e.getMessage();
+        }
+
+        long secondTimeout = Math.max(timeoutMs - firstTimeout, 5000);
+        try {
+            ShellResult suC = runShell("su -c 'id -u' 2>&1", secondTimeout);
+            if (!suC.timedOut && hasZeroId(suC.output)) {
+                rootMode = "su-c";
+                return new RootProbe(true, rootMode, suC.output.trim());
+            }
+            if (detail.isEmpty() && !suC.output.trim().isEmpty()) detail = suC.output.trim();
         } catch (Exception e) {
             if (detail.isEmpty()) detail = e.getMessage() == null ? "su failed" : e.getMessage();
         }
@@ -437,8 +443,16 @@ final class AdbManager extends AbsAdbConnectionManager {
     }
 
     boolean ensureWorkDir() throws Exception {
-        ShellResult r = runShell("mkdir -p " + WORK_DIR + " && chmod 700 " + WORK_DIR + " && echo D4X_DIR_OK", 6000);
-        return !r.timedOut && r.output.contains("D4X_DIR_OK");
+        String command = "mkdir -p " + WORK_DIR + " && chmod 700 " + WORK_DIR + " && echo D4X_DIR_OK";
+        ShellResult r = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            r = runShell(command, 6000);
+            if (!r.timedOut && r.output.contains("D4X_DIR_OK")) return true;
+            Thread.sleep(250);
+        }
+        String detail = r == null ? "no result" : (r.timedOut ? "timed out" : r.output.trim());
+        if (detail.length() > 160) detail = detail.substring(0, 160);
+        throw new IOException("Could not create " + WORK_DIR + (detail.isEmpty() ? "" : " (" + detail + ")"));
     }
 
     String remoteSha256(String remotePath) throws Exception {

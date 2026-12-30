@@ -31,4 +31,6 @@
     <color name="icon_tint">#E5E1FF</color>
     <color name="disabled_bg">#252A40</color>
     <color name="disabled_text">#707493</color>
+    <color name="scrim">#E6060711</color>
+    <color name="tab_selected_stroke">#6D57D9</color>
 </resources>

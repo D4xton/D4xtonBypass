@@ -10,6 +10,7 @@ import {
   sanitizeProcText,
   classifyProcPath,
   isSuspiciousText,
+  isSuspiciousThreadName,
   utf8ByteLength
 } from './policy.js';
 
@@ -94,7 +95,9 @@ const rawFdopen = makeNative('fdopen', 'pointer', ['int', 'pointer']);
 // Read files with the raw openat syscall so our own open/openat/fopen hooks can never
 // recurse into the sanitizer that calls this helper.
 const SYS_OPENAT = ({ arm64: 56, arm: 322, x64: 257, ia32: 295 })[Process.arch] || -1;
+const SYS_READLINKAT = ({ arm64: 78, arm: 332, x64: 267, ia32: 300 })[Process.arch] || -1;
 const rawSyscallOpen = makeNative('syscall', 'int', ['int', 'int', 'pointer', 'int', 'int']);
+const rawSyscallReadlink = makeNative('syscall', 'long', ['long', 'int', 'pointer', 'pointer', 'ulong']);
 
 let errnoPointerFn = null;
 (function resolveErrno() {
@@ -130,7 +133,8 @@ const blockedExecPtr = Memory.allocUtf8String(BLOCKED_EXEC_PATH);
 const falseCommandPtr = Memory.allocUtf8String(FALSE_COMMAND);
 const enforcingCommandPtr = Memory.allocUtf8String('echo Enforcing');
 const emptyCommandPtr = Memory.allocUtf8String('echo');
-keepAlive.push(blockedExecPtr, falseCommandPtr, enforcingCommandPtr, emptyCommandPtr);
+const safeThreadNamePtr = Memory.allocUtf8String('app_process64');
+keepAlive.push(blockedExecPtr, falseCommandPtr, enforcingCommandPtr, emptyCommandPtr, safeThreadNamePtr);
 
 // ---------------------------------------------------------------------------
 // Mount table sanitizing (in memory only)
@@ -158,6 +162,64 @@ function rawReadFile(path) {
       try { rawClose(fd); } catch (e) { /* ignore */ }
     }
   }
+}
+
+function rawReadlink(path) {
+  if (SYS_READLINKAT < 0 || rawSyscallReadlink === null) return null;
+  try {
+    const pathPtr = Memory.allocUtf8String(path);
+    const buffer = Memory.alloc(512);
+    const n = rawSyscallReadlink(SYS_READLINKAT, -100, pathPtr, buffer, 511);
+    if (n <= 0) return null;
+    return buffer.readUtf8String(Number(n));
+  } catch (e) {
+    return null;
+  }
+}
+
+function normalizeAbsolutePath(path) {
+  const parts = path.split('/');
+  const out = [];
+  for (let i = 0; i < parts.length; i++) {
+    const seg = parts[i];
+    if (seg.length === 0 || seg === '.') continue;
+    if (seg === '..') {
+      if (out.length > 0) out.pop();
+    } else {
+      out.push(seg);
+    }
+  }
+  return '/' + out.join('/');
+}
+
+// Resolve a possibly-relative path against a dirfd using /proc/self/fd, so *at()
+// calls such as openat(procfd, "maps") can be checked and sanitized too.
+function resolveAtPath(dirfd, path) {
+  if (typeof path !== 'string' || path.length === 0) return path;
+  const norm = path.replace(/\/{2,}/g, '/');
+  if (norm[0] === '/') return norm;
+  if (dirfd !== -100 && dirfd < 0) return norm;
+  let base = null;
+  if (dirfd === -100) {
+    base = rawReadlink('/proc/self/cwd');
+  } else {
+    base = rawReadlink('/proc/self/fd/' + dirfd);
+  }
+  if (base === null || base.length === 0) return norm;
+  return normalizeAbsolutePath(base + '/' + norm);
+}
+
+function pathForArg(args, pathIndex, dirfdIndex) {
+  const path = readCString(args[pathIndex]);
+  if (path === null) return null;
+  if (dirfdIndex === undefined || dirfdIndex === null || dirfdIndex < 0) return path;
+  let fd = -100;
+  try {
+    fd = args[dirfdIndex].toInt32();
+  } catch (e) {
+    fd = -100;
+  }
+  return resolveAtPath(fd, path);
 }
 
 const rawMounts = rawReadFile('/proc/self/mounts');
@@ -286,12 +348,12 @@ function addHook(name, callbacks) {
   }
 }
 
-function hookDenyPath(name, pathIndex, returnKind) {
+function hookDenyPath(name, pathIndex, returnKind, dirfdIndex) {
   addHook(name, {
     onEnter(args) {
       this.hide = false;
       try {
-        const path = readCString(args[pathIndex]);
+        const path = pathForArg(args, pathIndex, dirfdIndex);
         this.hide = path !== null && isSensitivePath(path);
       } catch (e) {
         this.hide = false;
@@ -305,14 +367,14 @@ function hookDenyPath(name, pathIndex, returnKind) {
   });
 }
 
-function hookReadlink(name, pathIndex, bufIndex) {
+function hookReadlink(name, pathIndex, bufIndex, dirfdIndex) {
   addHook(name, {
     onEnter(args) {
       this.hide = false;
       this.buf = null;
       this.bufSize = 0;
       try {
-        const path = readCString(args[pathIndex]);
+        const path = pathForArg(args, pathIndex, dirfdIndex);
         if (path !== null && isSensitivePath(path)) {
           this.hide = true;
           return;
@@ -351,13 +413,13 @@ function hookReadlink(name, pathIndex, bufIndex) {
   });
 }
 
-function hookOpen(name, pathIndex) {
+function hookOpen(name, pathIndex, dirfdIndex) {
   addHook(name, {
     onEnter(args) {
       this.hide = false;
       this.redirect = null;
       try {
-        const path = readCString(args[pathIndex]);
+        const path = pathForArg(args, pathIndex, dirfdIndex);
         if (path === null) return;
         if (isSensitivePath(path)) {
           this.hide = true;
@@ -507,12 +569,23 @@ function hookPosixSpawn(name) {
   });
 }
 
-function hookPrctlGetName() {
+function hookThreadNames() {
+  // PR_SET_NAME = 15, PR_GET_NAME = 16.
   addHook('prctl', {
     onEnter(args) {
       this.getNameBuf = null;
+      this.rewroteSetName = false;
       try {
-        if (args[0].toInt32() === 16) this.getNameBuf = args[1];
+        const option = args[0].toInt32();
+        if (option === 16) {
+          this.getNameBuf = args[1];
+        } else if (option === 15) {
+          const name = readCString(args[1]);
+          if (name !== null && isSuspiciousThreadName(name)) {
+            args[1] = safeThreadNamePtr;
+            this.rewroteSetName = true;
+          }
+        }
       } catch (e) {
         this.getNameBuf = null;
       }
@@ -522,7 +595,7 @@ function hookPrctlGetName() {
       try {
         if (retval.toInt32() !== 0) return;
         const name = readCString(this.getNameBuf);
-        if (name !== null && isSuspiciousText(name)) {
+        if (name !== null && isSuspiciousThreadName(name)) {
           this.getNameBuf.writeUtf8String('app_process64');
         }
       } catch (e) {
@@ -530,6 +603,92 @@ function hookPrctlGetName() {
       }
     }
   });
+
+  addHook('pthread_setname_np', {
+    onEnter(args) {
+      try {
+        const name = readCString(args[1]);
+        if (name !== null && isSuspiciousThreadName(name)) {
+          args[1] = safeThreadNamePtr;
+        }
+      } catch (e) {
+        // Leave untouched.
+      }
+    }
+  });
+
+  addHook('pthread_getname_np', {
+    onEnter(args) {
+      this.nameBuf = null;
+      this.nameBufSize = 0;
+      try {
+        this.nameBuf = args[1];
+        this.nameBufSize = parseInt(String(args[2]), 10);
+      } catch (e) {
+        this.nameBuf = null;
+      }
+    },
+    onLeave(retval) {
+      if (this.nameBuf === null || this.nameBuf.isNull()) return;
+      try {
+        if (retval.toInt32() !== 0) return;
+        const name = readCString(this.nameBuf);
+        if (name !== null && isSuspiciousThreadName(name)) {
+          if (this.nameBufSize >= 14) {
+            this.nameBuf.writeUtf8String('app_process64');
+          } else {
+            retval.replace(ptr(34)); // ERANGE
+          }
+        }
+      } catch (e) {
+        // Leave untouched.
+      }
+    }
+  });
+}
+
+function setThreadComm(tid) {
+  if (SYS_OPENAT < 0 || rawSyscallOpen === null || rawWrite === null || rawClose === null) return;
+  let fd = -1;
+  try {
+    const pathPtr = Memory.allocUtf8String('/proc/self/task/' + tid + '/comm');
+    fd = rawSyscallOpen(SYS_OPENAT, -100, pathPtr, 1, 0); // O_WRONLY
+    if (fd < 0) return;
+    rawWrite(fd, safeThreadNamePtr, 13);
+  } catch (e) {
+    // Best effort.
+  } finally {
+    if (fd >= 0) {
+      try { rawClose(fd); } catch (e) { /* ignore */ }
+    }
+  }
+}
+
+let threadScrubTimer = null;
+
+function scrubThreadNames() {
+  try {
+    const threads = Process.enumerateThreads();
+    for (let i = 0; i < threads.length; i++) {
+      const t = threads[i];
+      if (t && typeof t.name === 'string' && isSuspiciousThreadName(t.name)) {
+        setThreadComm(t.id);
+      }
+    }
+  } catch (e) {
+    // Best effort.
+  }
+}
+
+function startThreadScrub() {
+  scrubThreadNames();
+  if (threadScrubTimer === null) {
+    try {
+      threadScrubTimer = setInterval(scrubThreadNames, 800);
+    } catch (e) {
+      threadScrubTimer = null;
+    }
+  }
 }
 
 function hookShellCommand(name) {
@@ -746,10 +905,15 @@ const SUSPECT_PACKAGES = new Set([
   'me.weishu.kernelsu.next',
   'com.rifsxd.ksunext',
   'com.sukisu.ultra',
+  'com.sukisu.nova',
+  'com.sukisu.nova.debug',
   'me.sukisu.ultra',
   'org.sukisu.manager',
   'com.raspsu.manager',
   'me.raspsu.manager',
+  // Kernel Launcher (root manager / kernel flasher installed on the headset).
+  'com.kernel.launcher',
+  'com.kernel.launcher.debug',
   'me.bmax.apatch',
   'com.dergoogler.mmrl',
   'com.fox2code.mmm',
@@ -1144,6 +1308,7 @@ function installJavaGroupHooks() {
   if (rootBeerGroups > 0) groups++;
 
   stats.javaHooks = groups;
+  scrubThreadNames();
   sendEvent('ready', { javaHooks: groups, failedCount: stats.failed.length });
 }
 
@@ -1186,27 +1351,28 @@ function installNativeHooks() {
   primePropertyPointers();
 
   // File opens (including FORTIFY variants).
-  ['open', 'open64', '__open_2'].forEach(function (name) { hookOpen(name, 0); });
-  ['openat', 'openat64', '__openat_2'].forEach(function (name) { hookOpen(name, 1); });
+  ['open', 'open64', '__open_2'].forEach(function (name) { hookOpen(name, 0, -1); });
+  ['openat', 'openat64', '__openat_2'].forEach(function (name) { hookOpen(name, 1, 0); });
   ['fopen', 'fopen64'].forEach(hookFopen);
 
   // Path probes. The "*at" family has a dirfd in argument 0.
   ['access', 'stat', 'stat64', 'lstat', 'lstat64', '__xstat', '__lxstat',
     'statfs', 'statfs64'].forEach(function (name) {
-    hookDenyPath(name, 0, 'int');
+    hookDenyPath(name, 0, 'int', -1);
   });
   ['faccessat', 'faccessat2', 'fstatat', 'fstatat64', 'newfstatat',
     '__fxstatat', '__fxstatat64', 'statx'].forEach(function (name) {
-    hookDenyPath(name, 1, 'int');
+    hookDenyPath(name, 1, 'int', 0);
   });
   ['opendir', 'realpath'].forEach(function (name) {
-    hookDenyPath(name, 0, 'ptr');
+    hookDenyPath(name, 0, 'ptr', -1);
   });
-  hookReadlink('readlink', 0, 1);
-  hookReadlink('readlinkat', 1, 2);
+  hookReadlink('readlink', 0, 1, -1);
+  hookReadlink('readlinkat', 1, 2, 0);
 
-  // Thread names read straight from the kernel (PR_GET_NAME = 16).
-  hookPrctlGetName();
+  // Thread names straight from the kernel (PR_SET_NAME/PR_GET_NAME + pthread).
+  hookThreadNames();
+  startThreadScrub();
 
   // Root-locating shell commands.
   ['system', 'popen'].forEach(hookShellCommand);
@@ -1237,5 +1403,17 @@ function installNativeHooks() {
     failed: stats.failed.slice(0, 6)
   });
 
-  startJavaHooks();
+  // The host resumes a spawned app, then sends a "go" message. Touching the
+  // Java bridge before resume blocks inside ART while the app is still gated,
+  // so wait for "go" (with a safety fallback for other loaders).
+  let javaHooksStarted = false;
+  function beginJavaHooks() {
+    if (javaHooksStarted) return;
+    javaHooksStarted = true;
+    startJavaHooks();
+  }
+  recv('go', function () {
+    beginJavaHooks();
+  });
+  setTimeout(beginJavaHooks, 6000);
 })();

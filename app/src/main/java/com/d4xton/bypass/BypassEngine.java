@@ -38,6 +38,18 @@ final class BypassEngine {
         void onLog(String text);
     }
 
+    interface SuCallback {
+        void onResult(SuManager.Result result);
+    }
+
+    interface FridaStatusCallback {
+        void onResult(boolean connected, boolean installed, String error);
+    }
+
+    interface FridaInstallCallback {
+        void onResult(boolean ok, String message);
+    }
+
     static final class ConnectionResult {
         final boolean ok;
         final boolean paired;
@@ -228,6 +240,7 @@ final class BypassEngine {
             return;
         }
         log("Root confirmed (" + probe.mode + ").");
+        FridaServerManager.prepareAfterConnect(appContext, adb, this::log);
         postConnection(callback, ConnectionResult.success(host, connectPort, probe.mode));
     }
 
@@ -235,6 +248,57 @@ final class BypassEngine {
         executor.execute(() -> {
             adb.disconnectSession();
             if (callback != null) main.post(callback);
+        });
+    }
+
+    /** Asks the headset root manager for SuperUser access for this app itself. */
+    void checkSu(final SuCallback callback) {
+        executor.execute(() -> {
+            SuManager.Result result = SuManager.check(25000);
+            main.post(() -> callback.onResult(result));
+        });
+    }
+
+    /** Checks whether the verified Frida server binary is installed in user storage. */
+    void checkFridaStatus(final FridaStatusCallback callback) {
+        executor.execute(() -> {
+            boolean connected = adb.isSessionConnected() && adb.getRootMode() != null;
+            boolean installed = false;
+            String error = null;
+            if (connected) {
+                try {
+                    installed = FridaServerManager.isFridaInstalled(adb);
+                } catch (Exception e) {
+                    error = safeMessage(e);
+                }
+            }
+            final boolean fConnected = connected;
+            final boolean fInstalled = installed;
+            final String fError = error;
+            main.post(() -> callback.onResult(fConnected, fInstalled, fError));
+        });
+    }
+
+    /** Installs (or refreshes) the bundled Frida server without starting it. */
+    void installFrida(final ProgressListener listener, final FridaInstallCallback callback) {
+        executor.execute(() -> {
+            try {
+                if (!adb.isSessionConnected() || adb.getRootMode() == null) {
+                    main.post(() -> callback.onResult(false, "Connect on the Connect tab first."));
+                    return;
+                }
+                SuManager.Result su = SuManager.check(25000);
+                if (!su.granted) {
+                    main.post(() -> callback.onResult(false, SuManager.SHORT_ERROR));
+                    return;
+                }
+                if (listener != null) listener.onLog("Installing Frida server…");
+                FridaServerManager.installFrida(appContext, adb, listener == null ? null : listener::onLog);
+                main.post(() -> callback.onResult(true, null));
+            } catch (Exception e) {
+                Log.w(TAG, "installFrida failed", e);
+                main.post(() -> callback.onResult(false, safeMessage(e)));
+            }
         });
     }
 
@@ -265,9 +329,18 @@ final class BypassEngine {
                     if (!probe.ok) {
                         adb.disconnectSession();
                         postBypass(callback, BypassResult.fail("root_denied", "Root access needed",
-                                "Root is no longer available. Approve the root request on the headset, then pair or connect again."));
+                                "Root no longer available. Approve the root request on the headset, then pair or connect again."));
                         return;
                     }
+                }
+
+                // The app itself must hold SuperUser access before any game is protected.
+                emitStage(listener, "Checking SuperUser access…");
+                SuManager.Result su = SuManager.check(25000);
+                if (!su.granted) {
+                    postBypass(callback, BypassResult.fail("su_denied", "SuperUser needed",
+                            SuManager.SHORT_ERROR));
+                    return;
                 }
 
                 if (restart) {
@@ -321,7 +394,7 @@ final class BypassEngine {
                 }
             } finally {
                 if (port > 0) {
-                    FridaServerManager.stopServer(adb, listener::onLog);
+                    FridaServerManager.stopServer(appContext, adb, listener::onLog);
                 }
             }
         });

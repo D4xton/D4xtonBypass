@@ -333,6 +333,31 @@ find_running_pid (FridaDevice * device,
 /* Agent messages                                                             */
 /* ------------------------------------------------------------------------- */
 
+typedef struct
+{
+  GMutex mutex;
+  GCond cond;
+  gboolean boot;
+  gboolean ready;
+  gboolean java_unavailable;
+  gboolean java_failed;
+  gboolean finished;
+} D4xtonReadyWaiter;
+
+static gboolean
+message_has_kind (const gchar * message,
+                  const gchar * kind)
+{
+  gchar * compact = g_strdup_printf ("\"kind\":\"%s\"", kind);
+  gchar * spaced = g_strdup_printf ("\"kind\": \"%s\"", kind);
+  gboolean found = strstr (message, compact) != NULL || strstr (message, spaced) != NULL;
+
+  g_free (compact);
+  g_free (spaced);
+
+  return found;
+}
+
 static void
 on_script_message (FridaScript * script,
                    const gchar * message,
@@ -345,7 +370,36 @@ on_script_message (FridaScript * script,
   if (strstr (message, "\"type\":\"error\"") != NULL || strstr (message, "\"type\": \"error\"") != NULL)
     LOGE ("Agent error: %.900s", message);
   else
-    LOGD ("Agent: %.900s", message);
+    LOGI ("Agent: %.900s", message);
+
+  D4xtonReadyWaiter * waiter = (D4xtonReadyWaiter *) user_data;
+  if (waiter == NULL)
+    return;
+
+  const gboolean is_boot = message_has_kind (message, "boot");
+  const gboolean is_ready = message_has_kind (message, "ready");
+  const gboolean is_unavailable = message_has_kind (message, "java-unavailable");
+  const gboolean is_failed = message_has_kind (message, "java-failed");
+  if (!is_boot && !is_ready && !is_unavailable && !is_failed)
+    return;
+
+  g_mutex_lock (&waiter->mutex);
+  if (is_boot)
+    {
+      waiter->boot = TRUE;
+    }
+  else
+    {
+      if (is_ready)
+        waiter->ready = TRUE;
+      else if (is_unavailable)
+        waiter->java_unavailable = TRUE;
+      else
+        waiter->java_failed = TRUE;
+      waiter->finished = TRUE;
+    }
+  g_cond_signal (&waiter->cond);
+  g_mutex_unlock (&waiter->mutex);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -521,6 +575,16 @@ Java_com_d4xton_bypass_FridaNative_nativeProtect (JNIEnv * env,
   gboolean eternalized = FALSE;
   jbyteArray result = NULL;
 
+  D4xtonReadyWaiter waiter;
+  gulong message_handler = 0;
+  g_mutex_init (&waiter.mutex);
+  g_cond_init (&waiter.cond);
+  waiter.boot = FALSE;
+  waiter.ready = FALSE;
+  waiter.java_unavailable = FALSE;
+  waiter.java_failed = FALSE;
+  waiter.finished = FALSE;
+
   if (!connection_open (&conn, address, &error))
     goto fail;
 
@@ -557,7 +621,7 @@ Java_com_d4xton_bypass_FridaNative_nativeProtect (JNIEnv * env,
   if (script == NULL)
     goto fail;
 
-  g_signal_connect (script, "message", G_CALLBACK (on_script_message), NULL);
+  message_handler = g_signal_connect (script, "message", G_CALLBACK (on_script_message), &waiter);
 
   stage = "load";
   frida_script_load_sync (script, NULL, &error);
@@ -565,23 +629,83 @@ Java_com_d4xton_bypass_FridaNative_nativeProtect (JNIEnv * env,
     goto fail;
 
   /*
-   * Make the agent permanent inside the target, then resume. The agent runs
-   * from the first instruction of the app and stays active after this app
-   * closes, until the target process itself exits.
+   * Native hooks are installed during script load. For a spawned app, wait
+   * briefly for the agent's boot message, then resume the app. The agent
+   * does not touch the Java bridge until it gets the "go" message below,
+   * because Java.perform() blocks while a spawned app is still gated and the
+   * system kills the app for timing out if resume waits for Java hooks.
    */
-  stage = "eternalize";
-  frida_script_eternalize_sync (script, NULL, &error);
-  if (error != NULL)
-    goto fail;
-  eternalized = TRUE;
-
   if (spawned)
     {
+      stage = "boot";
+      g_mutex_lock (&waiter.mutex);
+      if (!waiter.boot && !waiter.finished)
+        {
+          const gint64 boot_deadline = g_get_monotonic_time () + 2500 * G_TIME_SPAN_MILLISECOND;
+          while (!waiter.boot && !waiter.finished)
+            {
+              if (!g_cond_wait_until (&waiter.cond, &waiter.mutex, boot_deadline))
+                break;
+            }
+        }
+      const gboolean agent_booted = waiter.boot;
+      g_mutex_unlock (&waiter.mutex);
+
+      if (agent_booted)
+        LOGI ("Agent booted; native hooks installed");
+      else
+        LOGW ("Agent boot message not seen before resume; continuing");
+
       stage = "resume";
       frida_device_resume_sync (conn.device, pid, NULL, &error);
       if (error != NULL)
         goto fail;
     }
+
+  /*
+   * Now the app is running (or was already running). Tell the agent to start
+   * its Java hooks, then wait a little for them to finish.
+   */
+  stage = "hooks";
+  frida_script_post (script, "{\"type\":\"go\"}", NULL);
+
+  stage = "ready";
+  g_mutex_lock (&waiter.mutex);
+  if (!waiter.finished)
+    {
+      const gint64 ready_deadline = g_get_monotonic_time () + 8000 * G_TIME_SPAN_MILLISECOND;
+      while (!waiter.finished)
+        {
+          if (!g_cond_wait_until (&waiter.cond, &waiter.mutex, ready_deadline))
+            break;
+        }
+    }
+  const gboolean agent_ready = waiter.ready;
+  const gboolean java_unavailable = waiter.java_unavailable;
+  const gboolean java_failed = waiter.java_failed;
+  g_mutex_unlock (&waiter.mutex);
+
+  if (message_handler != 0)
+    {
+      g_signal_handler_disconnect (script, message_handler);
+      message_handler = 0;
+    }
+
+  if (agent_ready)
+    LOGI ("Agent ready; Java hooks installed");
+  else if (java_unavailable)
+    LOGW ("Agent reports Java unavailable; continuing with native hooks");
+  else if (java_failed)
+    LOGW ("Agent Java hooks failed; continuing with native hooks");
+  else
+    LOGW ("Agent Java hooks timed out; continuing with native hooks");
+
+  /* Make the agent permanent inside the target, then detach. */
+  stage = "eternalize";
+  frida_script_eternalize_sync (script, NULL, &error);
+  if (error != NULL)
+    goto fail;
+  eternalized = TRUE;
 
   if (!frida_session_is_detached (session))
     {
@@ -609,10 +733,18 @@ Java_com_d4xton_bypass_FridaNative_nativeProtect (JNIEnv * env,
   g_free (source);
   (*env)->ReleaseStringUTFChars (env, jaddress, address);
   (*env)->ReleaseStringUTFChars (env, jidentifier, identifier);
+  g_mutex_clear (&waiter.mutex);
+  g_cond_clear (&waiter.cond);
 
   return result;
 
 fail:
+  if (message_handler != 0 && script != NULL)
+    {
+      g_signal_handler_disconnect (script, message_handler);
+      message_handler = 0;
+    }
+
   err_stage = g_strdup (stage);
   err_msg = g_strdup (error != NULL ? error->message : "Unknown Frida error");
   g_clear_error (&error);
@@ -649,6 +781,8 @@ fail:
   g_free (source);
   (*env)->ReleaseStringUTFChars (env, jaddress, address);
   (*env)->ReleaseStringUTFChars (env, jidentifier, identifier);
+  g_mutex_clear (&waiter.mutex);
+  g_cond_clear (&waiter.cond);
 
   return result;
 }
