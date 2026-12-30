@@ -343,6 +343,9 @@ final class BypassEngine {
                     return;
                 }
 
+                emitStage(listener, "Checking game login services…");
+                preflightDeviceFixes(listener);
+
                 if (restart) {
                     emitStage(listener, "Closing running game…");
                     adb.forceStop(pkg);
@@ -398,6 +401,40 @@ final class BypassEngine {
                 }
             }
         });
+    }
+
+    // Fixes two common login blockers for online games: a wrong clock (automatic time off) and a
+    // tweak that blocks Meta's Companion Server. This changes one setting and removes one bind
+    // mount; it never writes to a system partition.
+    private void preflightDeviceFixes(ProgressListener listener) {
+        try {
+            AdbManager.RootResult time = adb.runRoot(
+                    "t=$(settings get global auto_time 2>/dev/null); "
+                            + "if [ \"$t\" != \"1\" ]; then "
+                            + "settings put global auto_time 1 2>/dev/null && echo D4X_AUTOTIME_FIXED; "
+                            + "fi", 6000);
+            if (time.ok && time.output.contains("D4X_AUTOTIME_FIXED")) {
+                log("Automatic date & time was off; turned it on");
+                if (listener != null) {
+                    listener.onLog("Automatic date & time was off. Turned it on so game logins work.");
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "auto_time check failed: " + safeMessage(e));
+        }
+        try {
+            AdbManager.RootResult meta = adb.runRoot(
+                    "if umount /system_ext/priv-app/CompanionServer/CompanionServer.apk 2>/dev/null; then echo D4X_UNMASKED_META; fi; "
+                            + "pm enable --user 0 com.oculus.companion.server >/dev/null 2>&1; true", 6000);
+            if (meta.ok && meta.output.contains("D4X_UNMASKED_META")) {
+                log("Removed a bind mount that blocked Meta Companion Server");
+                if (listener != null) {
+                    listener.onLog("A tweak was blocking Meta's Companion Server. Restored it for game logins.");
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Companion Server check failed: " + safeMessage(e));
+        }
     }
 
     void shutdown() {

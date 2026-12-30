@@ -18,16 +18,37 @@ export const SAFE_PROPS = Object.freeze({
   'ro.adb.secure': '1',
   'sys.oem_unlock_allowed': '0',
   'service.adb.root': '0',
+  'ro.boot.selinux': 'enforcing',
+  'ro.bootmode': 'normal',
+  'ro.oem_unlock_supported': '0',
   'vendor.boot.verifiedbootstate': 'green',
   'vendor.boot.vbmeta.device_state': 'locked',
   'init.svc.magiskd': '',
   'init.svc.su': '',
   'init.svc.sukisu': '',
-  'init.svc.apd': ''
+  'init.svc.apd': '',
+  'init.svc.zygiskd': ''
 });
 
 export function hasSafeProp(key) {
   return typeof key === 'string' && Object.prototype.hasOwnProperty.call(SAFE_PROPS, key);
+}
+
+// Any property whose name mentions a root tool is reported as empty, so a
+// manager that adds its own property cannot reveal itself.
+const ROOT_PROP_RE = /magisk|kernelsu|sukisu|raspsu|apatch|susfs|zygisk|riru|lsposed|edxposed|xposed|shamiko|rootcloak|hideroot|hidemyroot|frida|linjector|d4xton|c3ck/i;
+
+export function isRootPropName(key) {
+  return typeof key === 'string' && key.length > 0 && ROOT_PROP_RE.test(key);
+}
+
+// Returns the value to report for a property, or null when the real value
+// should pass through.
+export function safePropFor(key) {
+  if (typeof key !== 'string' || key.length === 0) return null;
+  if (hasSafeProp(key)) return SAFE_PROPS[key];
+  if (isRootPropName(key)) return '';
+  return null;
 }
 
 // Root artifacts. Only paths that look like a root tool, a root binary, a
@@ -166,6 +187,23 @@ export function flattenArgv(tokens) {
 export function isSuspiciousText(text) {
   if (typeof text !== 'string' || text.length === 0) return false;
   return SUSPICIOUS_TEXT_RE.test(text);
+}
+
+// Directory entry names that reveal a root tool or Frida. Used to filter
+// getdents64 results so listing /system/bin or /data/local/tmp never shows them.
+const HIDDEN_ENTRY_RE = /(?:^|\.)(?:su|magisk\d*|busybox|daemonsu|supolicy|supersu|superuser|ksu|ksud|ksuinit|apd|frida(?:-server)?|linjector)(?:\..*)?$|magisk|kernelsu|sukisu|raspsu|apatch|susfs|zygisk|shamiko|riru|lsposed|edxposed|xposed|rootcloak|hideroot|hidemyroot|frida|linjector|gum-js|d4xton|c3ck/i;
+
+export function isHiddenEntryName(name) {
+  if (typeof name !== 'string' || name.length === 0) return false;
+  return HIDDEN_ENTRY_RE.test(name);
+}
+
+// Shared-object names that reveal the agent or a hooking runtime.
+const SUSPICIOUS_MODULE_RE = /frida|gum-js|linjector|d4xton|c3ck|re\.frida|memfd:/i;
+
+export function isSuspiciousModuleName(name) {
+  if (typeof name !== 'string' || name.length === 0) return false;
+  return SUSPICIOUS_MODULE_RE.test(name);
 }
 
 export function isSuspiciousThreadName(text) {

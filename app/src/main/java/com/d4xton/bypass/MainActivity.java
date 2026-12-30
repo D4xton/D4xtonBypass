@@ -3,6 +3,8 @@ package com.d4xton.bypass;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.media.AudioAttributes;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -56,6 +58,7 @@ public class MainActivity extends AppCompatActivity implements AppListAdapter.On
     private AppListAdapter adapter;
     private MdnsWatcher mdns;
     private SharedPreferences prefs;
+    private MediaPlayer introSound;
 
     private TextView statusPill;
     private TextView appCount;
@@ -379,7 +382,46 @@ public class MainActivity extends AppCompatActivity implements AppListAdapter.On
     // Intro animation and tabs
     // ---------------------------------------------------------------------
 
+    private void startIntroSound() {
+        stopIntroSound();
+        try {
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build();
+            MediaPlayer player = MediaPlayer.create(this, R.raw.boot_sound, attrs, 0);
+            if (player == null) return;
+            player.setVolume(1f, 1f);
+            player.setOnCompletionListener(mp -> {
+                if (introSound == mp) introSound = null;
+                try {
+                    mp.release();
+                } catch (Exception ignored) {
+                }
+            });
+            introSound = player;
+            player.start();
+        } catch (Exception e) {
+            Log.w(TAG, "Intro sound could not start", e);
+        }
+    }
+
+    private void stopIntroSound() {
+        MediaPlayer player = introSound;
+        introSound = null;
+        if (player == null) return;
+        try {
+            if (player.isPlaying()) player.stop();
+        } catch (Exception ignored) {
+        }
+        try {
+            player.release();
+        } catch (Exception ignored) {
+        }
+    }
+
     private void playIntroAnimation(final boolean autoReconnectAfter) {
+        startIntroSound();
         introFinished = false;
         introOverlay.setVisibility(View.VISIBLE);
         introOverlay.setAlpha(1f);
@@ -1607,11 +1649,13 @@ public class MainActivity extends AppCompatActivity implements AppListAdapter.On
     protected void onPause() {
         super.onPause();
         if (mdns != null) mdns.stop();
+        stopIntroSound();
     }
 
     @Override
     protected void onDestroy() {
         destroyed = true;
+        stopIntroSound();
         if (mdns != null) mdns.stop();
         if (engine != null && isFinishing()) engine.shutdown();
         super.onDestroy();

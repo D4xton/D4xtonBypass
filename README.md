@@ -8,7 +8,19 @@ It pairs with your headset using Wireless Debugging, asks your root manager for 
 
 Download **`D4xtonsBypass.apk`** from the [Releases page](https://github.com/D4xton/D4xtonBypass/releases/latest).
 
-Current version: **1.1.0**.
+Current version: **1.2.0**.
+
+## What's new in 1.2.0
+
+- New self-made boot-up sound plays with the launch animation.
+- Stronger root hiding for **every** game, not just Gorilla Tag:
+  - the game's process list (`ActivityManager`) no longer shows the bypass app, root managers or Frida;
+  - module scans (`dl_iterate_phdr`) no longer see the bypass agent or Frida;
+  - directory listings hide root tool names such as `su`, `magisk`, `ksud` and `frida-server`;
+  - anti-debug checks (`ptrace(PTRACE_TRACEME)`) get the "not traced" answer;
+  - any system property whose name mentions Magisk, KernelSU, SukiSU, APatch, SUSFS, Zygisk, LSPosed or Frida is reported as empty, and more boot properties report stock values;
+  - common root libraries (libsu, RootTools, libsuperuser) and tweak/root-hiding manager packages are hidden too.
+- Before every run the app checks two game-login blockers: it turns on automatic date & time if it was off, and removes a tweak that blocks Meta's Companion Server. Gorilla Tag's **"Failed to authenticate with Mothership"** error was caused by these two things (a clock that was hours in the future and Tiramisu's "No Meta" tweak), not by root detection.
 
 ## What's new in 1.1.0
 
@@ -35,4 +47,4 @@ You need a rooted headset and Wireless Debugging turned on.
 
 ## Safety
 
-The app writes only to its own private storage and `/data/local/tmp/d4xton`. It never writes to system partitions, boot images or vbmeta, and it only hides root inside the chosen game process.
+The app writes only to its own private storage and `/data/local/tmp/d4xton`. It never writes to system partitions, boot images or vbmeta, and it only hides root inside the chosen game process. Before a run it may turn on **Automatic date & time** and remove a bind mount that blocks Meta's Companion Server, because both break game logins.

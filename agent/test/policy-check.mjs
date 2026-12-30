@@ -10,7 +10,11 @@ import {
   isSuspiciousText,
   isSuspiciousThreadName,
   SAFE_PROPS,
-  hasSafeProp
+  hasSafeProp,
+  safePropFor,
+  isRootPropName,
+  isHiddenEntryName,
+  isSuspiciousModuleName
 } from '../src/policy.js';
 
 // Paths that must be hidden.
@@ -194,5 +198,31 @@ assert.equal(hasSafeProp('ro.debuggable'), true);
 assert.equal(SAFE_PROPS['ro.debuggable'], '0');
 assert.equal(hasSafeProp('ro.build.version.sdk'), false);
 assert.equal(SAFE_PROPS['ro.build.tags'], 'release-keys');
+assert.equal(safePropFor('ro.boot.selinux'), 'enforcing');
+assert.equal(safePropFor('ro.build.version.sdk'), null);
+assert.equal(isRootPropName('persist.sys.sukisu.hide'), true);
+assert.equal(isRootPropName('ro.magisk.version'), true);
+assert.equal(isRootPropName('ro.build.version.sdk'), false);
+assert.equal(safePropFor('ro.boot.sukisu_ready'), '');
+assert.equal(safePropFor('ro.magisk.hidden'), '');
+
+// Directory entries that must be hidden and visible ones that stay.
+for (const n of ['su', 'magisk', 'magisk64', 'busybox', 'ksud', 'ksu', 'frida-server',
+  'frida-server-17.32.1-arm64', 're.frida.server', 'libfrida-agent.so', 'gum-js-loop',
+  'd4xton', 'shamiko', 'zygiskd', 'apd', 'supolicy', 'daemonsu']) {
+  assert.equal(isHiddenEntryName(n), true, `expected hidden entry: ${n}`);
+}
+for (const n of ['app_process64', 'libc.so', 'base.apk', 'su_help.txt', 'sun.jpg',
+  'supercalifragilistic', 'RenderThread', 'ls', 'sh']) {
+  assert.equal(isHiddenEntryName(n), false, `expected visible entry: ${n}`);
+}
+
+// Modules hidden from dl_iterate_phdr; stock libraries stay.
+for (const m of ['/memfd:frida-agent-64.so (deleted)', 'frida-agent-64.so', '/data/local/tmp/d4xton/agent.js', '/data/app/re.frida.server/lib.so', 'gum-js-loop']) {
+  assert.equal(isSuspiciousModuleName(m), true, `expected hidden module: ${m}`);
+}
+for (const m of ['/system/lib64/libc.so', '/data/app/~~x/com.anotheraxiom.gorillatag/lib/arm64/libunity.so', '/system/bin/app_process64']) {
+  assert.equal(isSuspiciousModuleName(m), false, `expected visible module: ${m}`);
+}
 
 console.log('agent policy checks passed');

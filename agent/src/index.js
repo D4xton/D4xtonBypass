@@ -1,7 +1,7 @@
 import Java from 'frida-java-bridge';
 import {
   SAFE_PROPS,
-  hasSafeProp,
+  safePropFor,
   isSensitivePath,
   isReadOnlySystemPath,
   isSensitiveCommand,
@@ -11,6 +11,8 @@ import {
   classifyProcPath,
   isSuspiciousText,
   isSuspiciousThreadName,
+  isHiddenEntryName,
+  isSuspiciousModuleName,
   utf8ByteLength
 } from './policy.js';
 
@@ -723,7 +725,8 @@ const propValuePtrs = Object.create(null);
 function getPropValuePtr(name) {
   let valuePtr = propValuePtrs[name];
   if (!valuePtr) {
-    valuePtr = Memory.allocUtf8String(SAFE_PROPS[name]);
+    const value = safePropFor(name);
+    valuePtr = Memory.allocUtf8String(value === null ? '' : value);
     propValuePtrs[name] = valuePtr;
     keepAlive.push(valuePtr);
   }
@@ -761,8 +764,9 @@ function hookPropertyGet() {
       }
     },
     onLeave(retval) {
-      if (this.key === null || this.out === null || this.out.isNull() || !hasSafeProp(this.key)) return;
-      const value = SAFE_PROPS[this.key];
+      if (this.key === null || this.out === null || this.out.isNull()) return;
+      const value = safePropFor(this.key);
+      if (value === null) return;
       try {
         this.out.writeUtf8String(value);
         retval.replace(value.length);
@@ -780,7 +784,7 @@ function hookPropertyFind() {
       try { this.key = readCString(args[0]); } catch (e) { this.key = null; }
     },
     onLeave(retval) {
-      if (this.key !== null && hasSafeProp(this.key) && !retval.isNull()) {
+      if (this.key !== null && safePropFor(this.key) !== null && !retval.isNull()) {
         propKeyByPtr.set(retval.toString(), this.key);
       }
     }
@@ -799,7 +803,7 @@ function hookPropertyReadCallback() {
         const origCookie = cookie.add(Process.pointerSize).readPointer();
         const name = readCString(namePtr);
         let effectiveValue = valuePtr;
-        if (name !== null && hasSafeProp(name)) {
+        if (name !== null && safePropFor(name) !== null) {
           effectiveValue = getPropValuePtr(name);
         }
         const origFn = new NativeFunction(origCb, 'void', ['pointer', 'pointer', 'pointer', 'uint32']);
@@ -831,6 +835,107 @@ function hookPropertyReadCallback() {
     onLeave(retval) {
       if (this.wrapper !== null) {
         try { rawFree(this.wrapper); } catch (e) { /* ignore */ }
+      }
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Module list, directory entries and ptrace checks
+// ---------------------------------------------------------------------------
+
+let phdrShim = null;
+
+// dl_iterate_phdr: skip the agent and Frida libraries so no module scan can see them.
+function hookModuleList() {
+  if (rawMalloc === null || rawFree === null) return;
+  addHook('dl_iterate_phdr', {
+    onEnter(args) {
+      this.wrapper = null;
+      try {
+        if (args[0].isNull()) return;
+        if (phdrShim === null) {
+          phdrShim = new NativeCallback(function (info, size, data) {
+            try {
+              const origCb = data.readPointer();
+              const origCookie = data.add(Process.pointerSize).readPointer();
+              if (!info.isNull()) {
+                const namePtr = info.add(Process.pointerSize).readPointer();
+                if (!namePtr.isNull()) {
+                  const name = namePtr.readUtf8String();
+                  if (name !== null && isSuspiciousModuleName(name)) return 0;
+                }
+              }
+              const origFn = new NativeFunction(origCb, 'int', ['pointer', 'ulong', 'pointer']);
+              return origFn(info, size, origCookie);
+            } catch (e) {
+              return 0;
+            }
+          }, 'int', ['pointer', 'ulong', 'pointer']);
+          keepAlive.push(phdrShim);
+        }
+        const wrapper = rawMalloc(Process.pointerSize * 2);
+        if (wrapper === null || wrapper.isNull()) return;
+        wrapper.writePointer(args[0]);
+        wrapper.add(Process.pointerSize).writePointer(args[1]);
+        this.wrapper = wrapper;
+        args[0] = phdrShim;
+        args[1] = wrapper;
+      } catch (e) {
+        this.wrapper = null;
+      }
+    },
+    onLeave(retval) {
+      if (this.wrapper !== null) {
+        try { rawFree(this.wrapper); } catch (e) { /* ignore */ }
+      }
+    }
+  });
+}
+
+// ptrace(PTRACE_TRACEME): anti-debug checks get the "not traced" answer.
+function hookPtraceCheck() {
+  addHook('ptrace', {
+    onEnter(args) {
+      this.traceme = false;
+      try { this.traceme = args[0].toInt32() === 0; } catch (e) { /* ignore */ }
+    },
+    onLeave(retval) {
+      if (this.traceme) {
+        try { retval.replace(ptr(0)); } catch (e) { /* ignore */ }
+      }
+    }
+  });
+}
+
+// getdents64: remove root-tool and Frida names from directory listings.
+function hookDirectoryEntries() {
+  addHook('getdents64', {
+    onEnter(args) {
+      this.buf = args[1];
+    },
+    onLeave(retval) {
+      try {
+        const n = retval.toInt32();
+        if (n <= 0 || this.buf.isNull()) return;
+        const buf = this.buf;
+        let out = 0;
+        let off = 0;
+        while (off + 20 <= n) {
+          const reclen = buf.add(off + 16).readU16();
+          if (reclen < 20 || off + reclen > n) break;
+          const name = buf.add(off + 19).readUtf8String(Math.min(reclen - 19, 255));
+          if (name === null || !isHiddenEntryName(name)) {
+            if (out !== off) {
+              buf.add(out).writeByteArray(buf.add(off).readByteArray(reclen));
+            }
+            out += reclen;
+          }
+          off += reclen;
+        }
+        if (out !== n) retval.replace(ptr(out));
+      } catch (e) {
+        // Unexpected layout: leave the kernel result untouched.
       }
     }
   });
@@ -914,6 +1019,11 @@ const SUSPECT_PACKAGES = new Set([
   // Kernel Launcher (root manager / kernel flasher installed on the headset).
   'com.kernel.launcher',
   'com.kernel.launcher.debug',
+  // Tweak / root-hiding managers that a strict game may flag.
+  't1ramisu.app',
+  'com.lumi.singularity',
+  'com.rootbeergroup.rootbeer',
+  'com.derootify.app',
   'me.bmax.apatch',
   'com.dergoogler.mmrl',
   'com.fox2code.mmm',
@@ -1002,8 +1112,9 @@ function installJavaGroupHooks() {
       SP.get.overloads.forEach(function (ov) {
         ov.implementation = function () {
           try {
-            if (arguments.length > 0 && arguments[0] !== null && hasSafeProp(String(arguments[0]))) {
-              return SAFE_PROPS[String(arguments[0])];
+            if (arguments.length > 0 && arguments[0] !== null) {
+              const safe = safePropFor(String(arguments[0]));
+              if (safe !== null) return safe;
             }
           } catch (e) { /* fall through */ }
           return ov.apply(this, arguments);
@@ -1018,8 +1129,8 @@ function installJavaGroupHooks() {
           try {
             if (arguments.length > 0 && arguments[0] !== null) {
               const key = String(arguments[0]);
-              if (hasSafeProp(key)) {
-                const value = SAFE_PROPS[key];
+              const value = safePropFor(key);
+              if (value !== null) {
                 if (methodName === 'getBoolean') {
                   return value === '1' || value === 'true';
                 }
@@ -1242,6 +1353,54 @@ function installJavaGroupHooks() {
     filterList('queryIntentServices', 'resolve');
   });
 
+  // --- ActivityManager: running processes, services and tasks -------------
+  group('ActivityManager', function () {
+    const AM = Java.use('android.app.ActivityManager');
+    const ArrayList = Java.use('java.util.ArrayList');
+
+    function isSuspectRunning(text) {
+      if (text === null || text === undefined) return false;
+      const value = String(text);
+      if (SUSPECT_PACKAGES.has(value)) return true;
+      const pkg = value.split('/')[0];
+      if (SUSPECT_PACKAGES.has(pkg)) return true;
+      return isSuspiciousText(value) || /magisk|kernelsu|sukisu|raspsu|apatch|shamiko|zygisk|ksu/i.test(value);
+    }
+
+    function filterList(methodName, readName) {
+      if (AM[methodName] === undefined) return;
+      AM[methodName].overloads.forEach(function (ov) {
+        ov.implementation = function () {
+          const list = ov.apply(this, arguments);
+          if (list === null) return null;
+          try {
+            const out = ArrayList.$new();
+            const n = list.size();
+            let dropped = 0;
+            for (let i = 0; i < n; i++) {
+              const item = list.get(i);
+              let name = null;
+              try { name = String(readName(item)); } catch (e) { name = null; }
+              if (name === null || !isSuspectRunning(name)) out.add(item);
+              else dropped++;
+            }
+            return dropped === 0 ? list : out;
+          } catch (e) {
+            return list;
+          }
+        };
+      });
+    }
+
+    filterList('getRunningAppProcesses', function (item) { return item.processName.value; });
+    filterList('getRunningServices', function (item) {
+      return String(item.serviceInfo.packageName.value) + '/' + String(item.serviceInfo.name.value);
+    });
+    filterList('getRunningTasks', function (item) {
+      return String(item.baseActivity.packageName.value) + '/' + String(item.baseActivity.className.value);
+    });
+  });
+
   // --- Settings.Global / Settings.Secure ----------------------------------
   group('Settings', function () {
     ['android.provider.Settings$Global', 'android.provider.Settings$Secure'].forEach(function (className) {
@@ -1306,6 +1465,39 @@ function installJavaGroupHooks() {
     // Not present.
   }
   if (rootBeerGroups > 0) groups++;
+
+  // --- Common root-check libraries (libsu, RootTools, libsuperuser) -------
+  let rootLibHooks = 0;
+  const rootLibTargets = [
+    ['com.topjohnwu.superuser.Shell', ['isAppGrantedRoot']],
+    ['com.stericson.RootTools.RootTools', ['isRootAvailable', 'isAccessGiven']],
+    ['com.stericson.RootShell.RootShell', ['isRootAvailable', 'isAccessGiven']],
+    ['eu.chainfire.libsuperuser.Shell', ['available']]
+  ];
+  rootLibTargets.forEach(function (entry) {
+    let Cls = null;
+    try { Cls = Java.use(entry[0]); } catch (e) { Cls = null; }
+    if (Cls === null) return;
+    entry[1].forEach(function (methodName) {
+      if (Cls[methodName] === undefined) return;
+      try {
+        Cls[methodName].overloads.forEach(function (ov) {
+          const returnType = ov.returnType ? ov.returnType.className : '';
+          ov.implementation = function () {
+            try {
+              if (returnType === 'java.lang.Boolean') {
+                return Java.use('java.lang.Boolean').FALSE.value;
+              }
+              if (returnType === 'boolean') return false;
+            } catch (e) { /* fall through */ }
+            return ov.apply(this, arguments);
+          };
+        });
+        rootLibHooks++;
+      } catch (e) { /* leave this method alone */ }
+    });
+  });
+  if (rootLibHooks > 0) groups++;
 
   stats.javaHooks = groups;
   scrubThreadNames();
@@ -1383,6 +1575,11 @@ function installNativeHooks() {
   hookPropertyGet();
   hookPropertyFind();
   hookPropertyReadCallback();
+
+  // Module lists, directory listings and anti-debug checks.
+  hookModuleList();
+  hookDirectoryEntries();
+  hookPtraceCheck();
 
   installModuleObserver();
 }
