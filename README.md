@@ -1,4 +1,4 @@
-# D4xton's Bypass
+# D4xton's Bypass (WIP!)
 
 D4xton's Bypass is an anti-root bypass launcher for **Meta Quest 2, 3 and 3S**.
 
